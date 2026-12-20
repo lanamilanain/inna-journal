@@ -1,5 +1,5 @@
-const c='inna-journal-amber-v4'
-self.addEventListener('install',e=>e.waitUntil(caches.open(c).then(a=>a.addAll(['./','index.html','style.css','data.js','app.js?v=4','logo.png','icon.png','journal.jpg','over.ttf','bold.ttf','app.webmanifest'])).then(()=>self.skipWaiting())))
+const c='inna-journal-amber-v5'
+self.addEventListener('install',e=>e.waitUntil(caches.open(c).then(a=>a.addAll(['./','index.html','style.css','data.js','app.js?v=5','logo.png','icon.png','journal.jpg','over.ttf','bold.ttf','app.webmanifest'])).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()))
 self.addEventListener('fetch',e=>{if(e.request.url.startsWith(self.registration.scope))e.respondWith(fetch(e.request,{cache:'no-cache'}).catch(()=>caches.match(e.request)))})
 

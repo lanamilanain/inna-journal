@@ -33,8 +33,53 @@ function plannedTasks(D,i){
  return r.map(([k,t,h,b])=>[k,D.edit[k]||t,h,b]).sort((a,b)=>a[1].localeCompare(b[1]))
 }
 const ismed=k=>/^m\d+$/.test(k),core=k=>ismed(k)||['water','off','audio'].includes(k)||/^f[0-4]$/.test(k)
+function medCard(){
+ const list=tasks().filter(([k])=>ismed(k))
+ const count=list.filter(([k])=>D.ok[k]).length,paused=list.filter(([k])=>D.skip[k]&&!D.ok[k]).length
+ const here=date===now()
+ return '<section id="medCard" class="panel" style="overflow-wrap:anywhere"><div class="line"><h2>Таблетница</h2>'+btn('Настроить','meds()','text')+'</div>'+
+ (!list.length?'<p style="margin:8px 0 12px">Загрузи личное расписание один раз. Дальше только ставь галочки.</p>'+go('Загрузить расписание',"$('file').click()"):
+ '<div class="line"><small>Отмечено '+count+' из '+(list.length-paused)+(paused?' · Перерыв '+paused:'')+'</small>'+btn('Напоминания','reminders()','text')+'</div>'+
+ '<div class="bar"><div style="width:'+100*count/Math.max(1,list.length-paused)+'%"></div></div>'+
+ '<div id="medNext" style="color:var(--a);font-size:14px" aria-live="polite">'+medHint()+'</div>'+
+ list.map(([k,t,h,b])=>{
+ const done=D.ok[k],pause=!done&&D.skip[k]
+ return `<div class="row ${done?'done':''}" style="min-height:52px"><time>${esc(t)}</time><button class="detail" style="min-width:0;overflow-wrap:anywhere" onclick="detail('${k}')">${esc(h)}<small>${done?'Отмечено в '+esc(done):pause?'Перерыв':esc(String(b||'').replace('«Пропустить»','«Перерыв»'))}</small></button>
+ ${here?(pause?btn('Вернуть',"resumeMed('"+k+"')","text"):
+ `<button style="min-width:44px;min-height:44px" aria-pressed="${!!done}" aria-label="${done?'Снять отметку':'Выпила'} · ${esc(h)} · ${esc(t)}" onclick="checkMed('${k}',${!!done})"><span class="check" style="display:inline-flex;align-items:center;justify-content:center;pointer-events:none">${done?'<svg class="ink" viewBox="0 0 32 32"><path d="M3 15Q8 17 12 25Q20 11 30 4"/></svg>':''}</span></button>`):''}</div>`
+ }).join('')+'<small>Галочка — уже выпила. Нажми на название, чтобы отметить перерыв.</small>')+'</section>'
+}
+function medHint(){
+ if(date!==now())return date<now()?'Отметки за этот день':'План на этот день'
+ const open=tasks().filter(([k])=>ismed(k)&&!D.ok[k]&&!D.skip[k])
+ if(!open.length)return 'На сегодня всё отмечено'
+ const due=open.filter(x=>x[1]<=clock())
+ return due.length?'Без отметки · '+due.map(x=>esc(x[1])).join(' · '):'Ближайшая отметка · '+esc(open[0][1])
+}
+function freshMed(){
+ if(date!==now()){home();say('Открыт сегодняшний день. Проверь отметки.');return false}
+ try{
+ const stored=JSON.parse(localStorage.getItem(key))
+ if(!stored)throw Error()
+ if(JSON.stringify(stored)!==JSON.stringify(S)){S=stored;home();say('Данные изменились. Проверь отметки.');return false}
+ return true
+ }catch{say('Не удалось проверить сохранённые отметки.');return false}
+}
+function resumeMed(k){if(freshMed()){delete D.skip[k];finish()}}
+function checkMed(k,marked){
+ if(!freshMed()||!!D.ok[k]!==marked||D.skip[k])return
+ if(marked&&!confirm('Снять отметку за '+D.ok[k]+'? Это не напоминание о повторном приёме.'))return
+ if(!freshMed())return
+ const before=D.ok[k]
+ D.ok[k]=marked?null:clock()
+ try{localStorage.setItem(key,JSON.stringify(S))}
+ catch{D.ok[k]=before;say('Отметка не сохранена');return}
+ box.close();render()
+ if(pref.on){clearTimeout(syncTimer);pending=pending.then(async()=>{try{await syncAlerts();pref.error=false}catch{pref.error=true;say('Не удалось обновить уведомления')}storeAlerts()})}
+}
 function toggle(k){
  if(ismed(k)){
+ if(!freshMed())return
  if(date!==now())return modal('Отметка по времени','Отмечать приём можно только за сегодня.')
  if(!confirm(D.ok[k]?'Снять отметку? Это не указание принять ещё раз.':'Ты уже приняла эту дозу? Подтверди только фактический приём.'))return
  }
@@ -43,10 +88,10 @@ function toggle(k){
 function row([k,t,h,b]){let ok=D.ok[k],skip=D.skip[k]
 return `<div class="row ${ok?'done':skip?'skip':''}"><time>${esc(t)}</time><button class="detail" onclick="detail('${k}')">${esc(h)}<small>${skip?'Пропущено':ok?'Отмечено в '+esc(ok):esc(b)}</small></button><button class="check" aria-label="Отметить · ${esc(h)}" aria-pressed="${!!ok}" onclick="toggle('${k}')">${ok?'<svg class="ink" viewBox="0 0 32 32"><path d="M3 15Q8 17 12 25Q20 11 30 4"/></svg>':skip?'–':''}</button></div>`}
 function today(){
- let r=tasks().filter(([k])=>!D.low||core(k)),done=r.filter(([k])=>D.ok[k]).length,total=r.filter(([k])=>!D.skip[k]).length
- return (S.buy&&S.buy<=date?panel("Проверить запас",btn("Таблетница","meds()")+btn("Уже купила","S.buy=null;render()")):"")+`<div class="cols"><div><div class="hero"><div class="photo"><img src="journal.jpg" alt=""></div><div class="ey">${D.low?'Без спешки':'Задание дня · '+String(i+1).padStart(2,'0')}</div><h2>${D.low?'Сегодня попроще':i===0?'Утро под музыку':themes[Math.floor(i/7)]}</h2><p>${D.low?'Оставила еду, воду, лекарства и вечернюю паузу. Всё остальное подождёт.':missions[i]}</p>${D.low?go('Вернуть весь день','light()'):go(D.ok.mission?'Готово':'Отметить','toggle(\'mission\')')}</div>
+ let r=tasks().filter(([k])=>!ismed(k)&&(!D.low||core(k))),done=r.filter(([k])=>D.ok[k]).length,total=r.filter(([k])=>!D.skip[k]).length
+ return medCard()+(S.buy&&S.buy<=date?panel("Проверить запас",btn("Таблетница","meds()")+btn("Уже купила","S.buy=null;render()")):"")+`<div class="cols"><div><div class="hero"><div class="photo"><img src="journal.jpg" alt=""></div><div class="ey">${D.low?'Без спешки':'Задание дня · '+String(i+1).padStart(2,'0')}</div><h2>${D.low?'Сегодня попроще':i===0?'Утро под музыку':themes[Math.floor(i/7)]}</h2><p>${D.low?'Оставила еду, воду, лекарства и вечернюю паузу. Всё остальное подождёт.':missions[i]}</p>${D.low?go('Вернуть весь день','light()'):go(D.ok.mission?'Готово':'Отметить','toggle(\'mission\')')}</div>
  ${tools(btn(D.low?'Весь день':'Мало сил','light()'),btn('Меня накрыло','help()'),btn('Таймер','timer()'))}
- <p class="quote">${words[i%7]}</p>${water()}${btn(S.med.length?'Моя таблетница':'Подключить таблетницу','meds()','text')}</div>
+ <p class="quote">${words[i%7]}</p>${water()}</div>
  <section class="panel"><div class="line"><h2>План на день</h2><small>${done} из ${total}</small></div><div class="bar"><div style="width:${100*done/(total||1)}%"></div></div><div>${r.map(row).join('')}</div>${btn('+ Добавить дело','add()','text')}</section></div>${panel('На полях',note('win','Что сегодня получилось')+note('ideas','Идеи, которые жалко забыть',true))}`
 }
 function light(){D.low=!D.low;render()}
@@ -54,7 +99,7 @@ function water(){return `<div class="panel line"><div><h3>Вода</h3><small>С
 function detail(k){
  let [,t,h,b]=tasks().find(x=>x[0]===k),n=+k[1],med=ismed(k)
  let more=/^f[0-4]$/.test(k)?meal(n):k==='audio'?player(aud()):k==='move'?btn('Выбрать движение','page(2)'):k==='work'?btn('Начать','timer()'):['hair','make'].includes(k)?tutorial(beauty.findIndex(x=>x[0]===b)):med?'<p>Сверяйся с назначением. Если приём уже отмечен, повторять его не нужно.</p>':''
- modal(esc(h),(!/^f[0-4]$/.test(k)?'<p>'+esc(b)+'</p>':'')+more+(med?'<p>Время по расписанию · '+esc(t)+'</p>':field('time','Время на этот день',t,'time')+btn('Перенести',`if(val('time')){D.edit['${k}']=val('time');finish()}`))+tools(go(D.ok[k]?'Снять отметку':med?'Уже приняла':'Сделано',`toggle('${k}')`),D.ok[k]?'':btn(D.skip[k]?'Вернуть':'Пропустить',`D.skip['${k}']=!D.skip['${k}'];finish()`)))
+ modal(esc(h),(!/^f[0-4]$/.test(k)?'<p>'+esc(b)+'</p>':'')+more+(med?'<p>Время по расписанию · '+esc(t)+'</p>':field('time','Время на этот день',t,'time')+btn('Перенести',`if(val('time')){D.edit['${k}']=val('time');finish()}`))+tools(go(D.ok[k]?'Снять отметку':med?'Уже приняла':'Сделано',`toggle('${k}')`),D.ok[k]?'':btn(D.skip[k]?'Вернуть':med?'Перерыв':'Пропустить',`if(!ismed('${k}')||freshMed()){D.skip['${k}']=!D.skip['${k}'];finish()}`)))
 }
 function finish(){box.close();render()}
 function add(){modal('Своё дело',field('task','Что сделать')+field('time','Когда','18:00','time')+go('Добавить',"if(val('task')&&val('time')){D.extra.push({time:val('time'),title:val('task')});D.low=false;finish()}"))}
@@ -82,11 +127,11 @@ function calm(n){let [h,b,j]=support[n];modal(h,'<p>'+b+'</p>'+player(j))}
 function favList(){let b='';for(let k of S.fav){let j=+k[1],n=+k.slice(2);if(k[0]==='a')b+=item(practice[j],'Аудио','play('+j+')',k);if(k[0]==='b')b+=item(beauty[j][0],'Внешность','demo('+j+')',k);if(k[0]==='f')b+=item(meals[j][n],'Выбрать на '+mealname[j].toLowerCase(),`D.food[${j}]=${n};finish()`,k)}
 modal('Избранное','<div id="favs">'+(b||'Нажми на звёздочку рядом с блюдом, укладкой или аудио. Всё соберётся здесь.')+'</div>')}
 function timer(){modal('Одно дело',`<div id="left" class="huge"></div>${tools(...[10,15,25].map(n=>btn(n+' мин','S.end=Date.now()+'+n+'*60000;save();tick()')),btn('Сбросить','S.end=0;save();tick()'))}<p>Можно закрыть это окно. Когда вернёшься, здесь будет оставшееся время. Без фонового звонка.</p>`);tick()}
-function tick(){if($('left')){let n=Math.max(0,Math.ceil(((S.end||0)-Date.now())/1000));$('left').textContent=n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):S.end?'Готово':'00:00'}}
+function tick(){if($('medNext')&&window.medMinute!==clock()){window.medMinute=clock();$('medNext').innerHTML=medHint()}if($('left')){let n=Math.max(0,Math.ceil(((S.end||0)-Date.now())/1000));$('left').textContent=n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):S.end?'Готово':'00:00'}}
 setInterval(()=>{tick();if(now()!==last&&!box.open){if(date===last)date=now();last=now();render()}},1000)
 function progress(){let a=Array.from({length:i%7+1},(_,n)=>plus(date,n-i%7)),records=a.map(s=>S.days[s]).filter(Boolean),cnt=k=>records.filter(d=>d.ok[k]).length
 return '<h1>Прогресс</h1>'+panel('Неделя '+(Math.floor(i/7)+1),'<p>По выбранную дату включительно</p>'+['walk','move','audio','care','mission'].map((s,n)=>`<div class="line"><p>${['Прогулки','Движение','Практики','Вечерний уход','Задания дня'][n]}</p><b>${cnt(s)}</b></div>`).join('')+'<p>Приёмов пищи отмечено · '+mealname.reduce((r,x,n)=>r+cnt('f'+n),0)+'</p>'+a.map(s=>S.days[s]?.win?'<p>'+esc(s)+' · '+esc(S.days[s].win)+'</p>':'').join('')+note('week'+Math.floor(i/7),'Что оставить на следующую неделю',true))+panel('Дневник',note('win','Маленькая победа')+['Сон','Настроение','Энергия'].map((s,n)=>`<label>${s}<input value="${esc(D['mood'+n])}" onchange="D.mood${n}=this.value;save()"></label>`).join('')+'<details><summary>Вес · по желанию</summary><input inputmode="decimal" placeholder="кг" value="'+esc(D.weight)+'" onchange="D.weight=this.value;save();render()">'+Object.keys(S.days).sort().filter(s=>S.days[s].weight).map(s=>'<p>'+esc(s)+' · '+esc(S.days[s].weight)+' кг</p>').join('')+'</details>')+panel('Календарь',grid())}
-function meds(){modal('Таблетница','<p>Галочки сохраняются только на этом устройстве. Уведомления настраиваются отдельно в меню «Напоминания». Сверяйся с назначением и блистером. В дни перерыва открой нужный пункт и нажми «Пропустить».</p>'+tasks().filter(x=>ismed(x[0])).map(row).join('')+tools(btn('Загрузить мой файл',"$('file').click()"),btn('+ Приём','newMed()'))+S.med.map((m,j)=>`<details><summary>${esc(m.title)} · ${esc(m.time)}</summary>${field('tm'+j,'Время',m.time,'time')}${field('nm'+j,'Название',m.title)}${field('ds'+j,'Описание',m.desc)}${btn('Сохранить','changeMed('+j+')')}</details>`).join('')+supply())}
+function meds(){modal('Таблетница','<p>Галочки сохраняются только на этом устройстве. Уведомления настраиваются отдельно в меню «Напоминания». Сверяйся с назначением и блистером. В дни перерыва открой нужный пункт и нажми «Перерыв».</p>'+tasks().filter(x=>ismed(x[0])).map(row).join('')+tools(btn('Загрузить мой файл',"$('file').click()"),btn('+ Приём','newMed()'))+S.med.map((m,j)=>`<details><summary>${esc(m.title)} · ${esc(m.time)}</summary>${field('tm'+j,'Время',m.time,'time')}${field('nm'+j,'Название',m.title)}${field('ds'+j,'Описание',m.desc)}${btn('Сохранить','changeMed('+j+')')}</details>`).join('')+supply())}
 function newMed(){modal('Новый приём',field('t','Время','','time')+field('h','Название')+field('d','По назначению')+go('Сохранить',"if(val('t')&&val('h')){S.med.push({time:val('t'),title:val('h'),desc:val('d')});render();meds()}"))}
 function changeMed(n){if(val('tm'+n)&&val('nm'+n)){S.med[n]={time:val('tm'+n),title:val('nm'+n),desc:val('ds'+n)};render();meds()}}
 function settings(){modal('Inna Journal','<p>День 1 — '+esc(S.start)+'. Даты и время по часам устройства.</p>'+tools(btn('90 дней','calendar()'),btn('Таблетница','meds()'),btn('Таймер','timer()')) +go('Напоминания','reminders()')+'<h3>Мои данные</h3><p>Записи хранятся в этом браузере без шифрования. При удалении данных сайта они исчезнут. Перед сменой устройства скачай личную копию. Не выкладывай её на GitHub.</p>'+tools(go('Скачать копию','backup()'),btn('Загрузить JSON',"$('file').click()"))+'<p>Видео и аудио требуют интернета.</p>'+btn('Начать новые 90 дней','reset()'))}
@@ -94,7 +139,7 @@ function reset(){if(confirm('Начать с сегодняшнего дня? З
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='Inna-private-'+now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value=''
 try{let x=JSON.parse(await f.text());if(!Array.isArray(x.med)||x.med.some(m=>typeof m.title!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time)))throw 1
-if(x.kind==='med'){if(!confirm('Загрузить расписание? Оно заменит текущий список лекарств. Сверь порядок и время.'))return;if(S.med.length&&JSON.stringify(S.med)!==JSON.stringify(x.med)){alert('Список уже есть. Измени приёмы вручную, чтобы не перепутать отметки.');return}S.med=x.med;render();meds()}
+if(x.kind==='med'){if(!confirm('Добавить расписание на это устройство?\n'+x.med.map(m=>m.time+' · '+m.title).join('\n')))return;if(S.med.length&&JSON.stringify(S.med)!==JSON.stringify(x.med)){alert('Список уже есть. Измени приёмы вручную, чтобы не перепутать отметки.');return}S.med=x.med;home();say('Расписание загружено')}
 else{if(!x.days||!x.notes||!Array.isArray(x.periods)||!Array.isArray(x.fav)||x.fav.some(k=>!/^([a][0-6]|b([0-9]|1[01])|f[0-4]([0-9]|1[01]))$/.test(k))||iso(dt(x.start))!==x.start)throw 1
 for(let d of Object.values(x.days)){if(!d.ok||!d.skip||!d.edit||!Array.isArray(d.extra)||!Number.isInteger(d.water)||!d.food||Object.values(d.food).some(n=>!Number.isInteger(n)||n<0||n>11))throw 1}
 if(confirm('Заменить данные этой копией?')){let prev=S;try{S=x;home()}catch{S=prev;home();throw 1}}}
