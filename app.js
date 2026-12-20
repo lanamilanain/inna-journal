@@ -1,0 +1,109 @@
+const $=s=>document.getElementById(s),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),box=$('box'),key='inna.daily.1'
+const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'),now=()=>iso(new Date()),dt=s=>new Date(s+'T12:00:00'),num=s=>Date.parse(s)/86400000,plus=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},clock=()=>new Date().toTimeString().slice(0,5)
+let S={start:now(),days:{},fav:[],med:[],notes:{},periods:[],low:false},date=now(),tab=0,D,i,last=now(),to
+try{S=JSON.parse(localStorage.getItem(key))||S}catch{}
+function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch{$('alert').textContent='Хранилище недоступно. Скачай копию в меню перед закрытием.'}}
+function say(t){clearTimeout(to);$('toast').textContent=t;to=setTimeout(()=>$('toast').textContent='',2500)}
+function modal(h,b){box.innerHTML='<button class="x" aria-label="Закрыть" onclick="box.close()">×</button><h2>'+h+'</h2>'+b;if(!box.open)box.showModal();box.scrollTop=0}
+const btn=(s,a,c='pill')=>`<button class="${c}" onclick="${a}">${s}</button>`,go=(s,a)=>btn(s,a,'go'),link=(s,url)=>`<a rel="noopener noreferrer" target="_blank" href="${url}">${s} ↗</a>`,panel=(s,b)=>`<section class="panel"><h2>${s}</h2>${b}</section>`,tools=(...b)=>'<div class="tools">'+b.join('')+'</div>',field=(id,label,v='',type='text')=>`<label>${label}<input type="${type}" id="${id}" value="${esc(v)}"></label>`,val=id=>$(id).value.trim()
+function note(k,label,global=false){return `<label>${label}<textarea onchange="${global?'S.notes':'D'}['${k}']=this.value;save()" oninput="this.onchange()">${esc((global?S.notes:D)[k])}</textarea></label>`}
+function move(n){date=plus(S.start,Math.max(0,Math.min(89,n)));box.close();render()}
+function home(){tab=0;move(num(now())-num(S.start));scrollTo(0,0)}
+function page(n){tab=n;box.close();render();scrollTo(0,0)}
+const icons=['M4 4L20 3L21 20L3 21L4 3M7 12Q9 13 11 17Q16 9 22 5','M12 2Q11 11 3 12Q11 13 12 22Q13 13 21 12Q13 11 12 2ZM19 2v5m-2.5-2.5h5','M2 14Q8 13 12 7C16 1 8 1 8 9S15 24 20 16Q22 11 17 9Q13 9 11 15L8 21','M4 14Q2 5 12 5C24 4 24 23 11 20C1 18 2 7 12 7C20 7 21 17 14 17C7 18 7 10 13 10Q16 11 14 13','M2 19Q7 18 9 11Q10 9 11 14Q13 18 21 4M14 6L21 4L22 11']
+function render(){
+ i=Math.max(0,Math.min(89,num(date)-num(S.start)));date=plus(S.start,i)
+ D=S.days[date]??={ok:{},skip:{},edit:{},food:{},extra:[],water:0}
+ save()
+ $('nav').innerHTML=['Сегодня','Внешность','Тело','Состояние','Прогресс'].map((n,k)=>btn(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="${icons[k]}"/></svg>${n}`,k?'page('+k+')':'home()',k===tab?'active':'')).join('')
+ let d=dt(date),w=(d.getDay()+6)%7
+ $('main').innerHTML=`<div class="date"><button class="arr" aria-label="Назад" onclick="move(i-1)" ${!i?'disabled':''}>‹</button><button onclick="calendar()"><h1>${d.toLocaleDateString('ru',{day:'numeric',month:'long'})}</h1><small>${date===now()?'Сегодня ·  ':''}День ${i+1} из 90</small></button>${date!==now()?btn('Сегодня','home()','text'):''}<button class="arr" aria-label="Вперёд" onclick="move(i+1)" ${i===89?'disabled':''}>›</button></div><div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((n,k)=>`<button class="${k===w?'sel':''}" ${i+k-w<0||i+k-w>89?'disabled':''} onclick="move(${i+k-w})"><small>${n}</small><span>${dt(plus(date,k-w)).getDate()}</span></button>`).join('')}</div>`+[today,look,body,mind,progress][tab]()
+ tick()
+}
+function calendar(){modal('90 дней',grid()+btn('К сегодняшнему дню','home()'))}
+function grid(){return '<p>Номер дня · зелёным отмечены дни с галочками</p><div class="cal">'+Array.from({length:90},(_,n)=>btn(n+1,'move('+n+');page(0)',n===i?'sel':Object.values(S.days[plus(S.start,n)]?.ok||{}).some(Boolean)?'has':'')).join('')+'</div>'}
+const mealname=['Завтрак','Перекус','Обед','Полдник','Ужин'],aud=()=>[3,0,4,6,1,5,2][i%7],eat=n=>D.food[n]??i%7
+function tasks(){
+ let r=[['water','07:15','Вода','Налей стакан к завтраку'],['face','08:30','Уход за лицом','Умывание и привычный крем'],['hair','09:00','Волосы',beauty[(i%4)*2][0]],['make','09:15','Макияж',beauty[1+2*(i%4)][0]],['move','10:00','Движение','Выбрать занятие по самочувствию'],['work','11:00','Блог','Таймер для одного дела'],['pause','12:00','Вода и пауза','Смени позу, дай рукам опору'],['walk','14:00','Прогулка','В привычном спокойном темпе, если комфортно'],['mission','17:00','Задание дня',missions[i]],['care','21:15','Вечерний уход',care[i%7]],['audio','21:30','Практика',practice[aud()]],['off','22:30','Отложить телефон','Оставь его заряжаться подальше от кровати']]
+ mealname.forEach((n,k)=>r.push(['f'+k,['08:00','10:30','13:00','16:00','19:00'][k],n,meals[k][eat(k)]]))
+ S.med.forEach((m,n)=>r.push(['m'+n,m.time,m.title,m.desc]))
+ D.extra.forEach((x,n)=>r.push(['x'+n,x.time,x.title,'']))
+ return r.map(([k,t,h,b])=>[k,D.edit[k]||t,h,b]).sort((a,b)=>a[1].localeCompare(b[1]))
+}
+const ismed=k=>/^m\d+$/.test(k),core=k=>ismed(k)||['water','off','audio'].includes(k)||/^f[0-4]$/.test(k)
+function toggle(k){
+ if(ismed(k)){
+ if(date!==now())return modal('Отметка по времени','Отмечать приём можно только за сегодня.')
+ if(!confirm(D.ok[k]?'Снять отметку? Это не указание принять ещё раз.':'Ты уже приняла эту дозу? Подтверди только фактический приём.'))return
+ }
+ D.ok[k]=D.ok[k]?null:clock();delete D.skip[k];box.close();render()
+}
+function row([k,t,h,b]){let ok=D.ok[k],skip=D.skip[k]
+return `<div class="row ${ok?'done':skip?'skip':''}"><time>${esc(t)}</time><button class="detail" onclick="detail('${k}')">${esc(h)}<small>${skip?'Пропущено':ok?'Отмечено в '+esc(ok):esc(b)}</small></button><button class="check" aria-label="Отметить · ${esc(h)}" aria-pressed="${!!ok}" onclick="toggle('${k}')">${ok?'<svg class="ink" viewBox="0 0 32 32"><path d="M3 15Q8 17 12 25Q20 11 30 4"/></svg>':skip?'–':''}</button></div>`}
+function today(){
+ let r=tasks().filter(([k])=>!D.low||core(k)),done=r.filter(([k])=>D.ok[k]).length,total=r.filter(([k])=>!D.skip[k]).length
+ return (S.buy&&S.buy<=date?panel("Проверить запас",btn("Таблетница","meds()")+btn("Уже купила","S.buy=null;render()")):"")+`<div class="cols"><div><div class="hero"><div class="photo"><img src="journal.jpg" alt=""></div><div class="ey">${D.low?'Без спешки':'Задание дня · '+String(i+1).padStart(2,'0')}</div><h2>${D.low?'Сегодня попроще':i===0?'Утро под музыку':themes[Math.floor(i/7)]}</h2><p>${D.low?'Оставила еду, воду, лекарства и вечернюю паузу. Всё остальное подождёт.':missions[i]}</p>${D.low?go('Вернуть весь день','light()'):go(D.ok.mission?'Готово':'Отметить','toggle(\'mission\')')}</div>
+ ${tools(btn(D.low?'Весь день':'Мало сил','light()'),btn('Меня накрыло','help()'),btn('Таймер','timer()'))}
+ <p class="quote">${words[i%7]}</p>${water()}${btn(S.med.length?'Моя таблетница':'Подключить таблетницу','meds()','text')}</div>
+ <section class="panel"><div class="line"><h2>План на день</h2><small>${done} из ${total}</small></div><div class="bar"><div style="width:${100*done/(total||1)}%"></div></div><div>${r.map(row).join('')}</div>${btn('+ Добавить дело','add()','text')}</section></div>${panel('На полях',note('win','Что сегодня получилось')+note('ideas','Идеи, которые жалко забыть',true))}`
+}
+function light(){D.low=!D.low;render()}
+function water(){return `<div class="panel line"><div><h3>Вода</h3><small>Стаканов за день</small></div>${btn('−','D.water=Math.max(0,D.water-1);render()')}<b>${D.water}</b>${btn('+','D.water++;render()')}</div>`}
+function detail(k){
+ let [,t,h,b]=tasks().find(x=>x[0]===k),n=+k[1],med=ismed(k)
+ let more=/^f[0-4]$/.test(k)?meal(n):k==='audio'?player(aud()):k==='move'?btn('Выбрать движение','page(2)'):k==='work'?btn('Начать','timer()'):['hair','make'].includes(k)?tutorial(beauty.findIndex(x=>x[0]===b)):med?'<p>Сверяйся с назначением. Если приём уже отмечен, повторять его не нужно.</p>':''
+ modal(esc(h),(!/^f[0-4]$/.test(k)?'<p>'+esc(b)+'</p>':'')+more+(med?'<p>Время по расписанию · '+esc(t)+'</p>':field('time','Время на этот день',t,'time')+btn('Перенести',`if(val('time')){D.edit['${k}']=val('time');finish()}`))+tools(go(D.ok[k]?'Снять отметку':med?'Уже приняла':'Сделано',`toggle('${k}')`),D.ok[k]?'':btn(D.skip[k]?'Вернуть':'Пропустить',`D.skip['${k}']=!D.skip['${k}'];finish()`)))
+}
+function finish(){box.close();render()}
+function add(){modal('Своё дело',field('task','Что сделать')+field('time','Когда','18:00','time')+go('Добавить',"if(val('task')&&val('time')){D.extra.push({time:val('time'),title:val('task')});D.low=false;finish()}"))}
+function bookmark(k){return `<button class="fav" aria-label="В избранное" aria-pressed="${S.fav.includes(k)}" onclick="like('${k}',this)"><svg class="ink" aria-hidden="true" viewBox="0 0 32 32"><path d="M6 28Q9 21 15 3Q19 10 26 27Q19 21 3 12Q16 13 29 10Q19 19 6 28Z"/></svg></button>`}
+function like(k,el){let y=S.fav.includes(k);S.fav=y?S.fav.filter(x=>x!==k):S.fav.concat(k);el.setAttribute('aria-pressed',String(!y));save();render();if(box.open&&box.querySelector('#favs'))favList()}
+function meal(n){return `<div class="line"><b>${meals[n][eat(n)]}</b>${bookmark('f'+n+eat(n))}</div>`+tools(btn('Другой вариант',`D.food[${n}]=(eat(${n})+1)%7;render();detail('f${n}')`),btn('За пять минут',`quick(${n})`))}
+function quick(n){modal('Когда лень готовить',['Хлеб с сыром и маслом, яблоко','Банан с ряженкой','Лаваш с творогом, зеленью и огурцом','Йогурт с вареньем и хлопьями','Омлет с сыром и хлебом'].map((s,j)=>btn(s,`chooseQuick(${n},${j})`,'text')).join('<br>'))}
+const quickies=['Хлеб с сыром и маслом, яблоко','Банан с ряженкой','Лаваш с творогом, зеленью и огурцом','Йогурт с вареньем и хлопьями','Омлет с сыром и хлебом']
+meals.forEach(m=>m.push(...quickies))
+function chooseQuick(n,j){D.food[n]=7+j;finish()}
+
+function item(h,sub,act,key){return `<div class="row"><button class="detail" onclick="${act}">${esc(h)}<small>${esc(sub)}</small></button>${key?bookmark(key):'›'}</div>`}
+function tutorial(j){return beauty[j][2]?link('Смотреть на Rutube','https://rutube.ru/video/'+beauty[j][2]+'/'):''}
+function demo(j){modal(beauty[j][0],'<p>'+beauty[j][1]+'</p>'+tutorial(j)+bookmark('b'+j))}
+function look(){return '<h1>Внешность</h1>'+panel('Сегодня вечером','<p>'+care[i%7]+'</p>'+btn(D.ok.care?'Готово':'Отметить уход',"toggle('care')"))+'<div class="cols">'+[0,1].map(j=>panel(j?'Макияж':'Волосы',beauty.map(([h,b,url],n)=>n%2===j?item(h,url?'Урок и видео':'Как сделать дома','demo('+n+')','b'+n):'').join(''))).join('')+'</div>'+panel('Моя шпаргалка',note('kit','Любимые средства и оттенки',true)+note('outfits','Комплекты, которые мне нравятся',true)+note('hair','Что подошло моим волосам',true))}
+function body(){return '<h1>Тело</h1>'+water()+`<div class="cols"><div>${panel('Меню',mealname.map((h,n)=>item(h,meals[n][eat(n)],`detail('f${n}')`,'f'+n+eat(n))).join('')+tools(btn('На скорую руку','quick(4)'),btn('Таблетница','meds()'))+note('list','Купить на неделе',true))}</div><div>${panel('Движение','<p>Сегодня можно оставить привычную активность в комфортном темпе. При головокружении остановись. Новые тренировки и увеличение нагрузки — после согласования с врачом.</p>'+['Пока сидишь, дай предплечьям опору и подними телефон до удобной высоты.','Оставь на прогулке привычный маршрут и удобный шаг.','Если долго сидишь, поменяй позу. Плечам не обязательно быть отведёнными назад весь день.'][i%3]+tools(btn(D.ok.move?'Готово':'Отметить движение',"toggle('move')"))+'<details><summary>Видео на потом · NHS</summary><p>Разбор движений для ног, спины и рук на английском. Выбирай только согласованные упражнения.</p>'+link('Сила и подвижность','https://www.nhs.uk/live-well/exercise/strength-and-flex-exercise-plan-how-to-videos/')+'<p>'+link('Отжимания от стены','https://www.southtees.nhs.uk/resources/combined-press-ups/')+'</p></details>'+training()+note('exercise','Мой согласованный план',true))}</div></div>`+panel('Цикл и здоровье',btn(S.periods.includes(date)?'Убрать отметку начала':'Отметить начало цикла','period()')+'<p>Начало цикла · '+(S.periods.map(x=>esc(x)).join(', ')||'пока нет отметок')+'</p>'+note('cycle','Заметка за этот день')+note('doc','Вопросы врачу и даты обследований',true))}
+function period(){S.periods=S.periods.includes(date)?S.periods.filter(d=>d!==date):S.periods.concat(date).sort();render()}
+function player(n){return `<p class="muted">Аудио ВОЗ на русском · нужен интернет</p><audio controls preload="none" src="${urls[n]}"></audio><div class="line">${link('Открыть отдельно',urls[n])}${bookmark('a'+n)}</div>`}
+box.addEventListener('close',()=>{box.querySelector('audio')?.pause()})
+function play(n){modal(practice[n],player(n)+go(D.ok.audio?'Практика отмечена':'Отметить практику',"if(!D.ok.audio)toggle('audio');else box.close()"))}
+function mind(){return '<h1>Состояние</h1>'+tools(go('Меня накрыло','help()'),btn('Таймер','timer()'),btn('Избранное','favList()'))+panel('Аудиопрактики',practice.map((s,n)=>item('▷  '+s,n===aud()?'На сегодня':'ВОЗ · на русском','play('+n+')','a'+n)).join(''))+panel('Темы по неделям',themes.map((s,n)=>item(n+1+' · '+s,n===Math.floor(i/7)?'Текущая тема':'Дни '+(n*7+1)+'–'+Math.min(n*7+7,90),'move('+n*7+');page(0)')).join(''))+panel('Мои записи',note('win','Маленькая победа дня')+note('ideas','Идеи для себя и блога',true))}
+const support=[['Знакомая тревога','Назови мысль словами «Я сейчас волнуюсь о здоровье». Оглянись, найди три разных цвета и два звука. Выбери одно дело, к которому вернёшься через минуту.',1],['Задел комментарий','Отдели слова человека от того, что ты додумала потом. Можно закончить разговор фразой «Я сегодня не хочу обсуждать внешность».',4],['Застряла у зеркала','Отойди от зеркала. Вспомни, куда собиралась и что там хотелось сделать. Начни с этого.',6],['Хочу закрыться от всех','Дай себе немного тишины. Если захочется общения, можно начать с черновика короткого сообщения близкому человеку.',5]]
+function help(){modal('Меня накрыло',support.map(([h],n)=>item(h,'Открыть практику','calm('+n+')')).join('')+'<small>Для знакомых переживаний. При новых или резких симптомах нужна медицинская помощь.</small>')}
+function calm(n){let [h,b,j]=support[n];modal(h,'<p>'+b+'</p>'+player(j))}
+function favList(){let b='';for(let k of S.fav){let j=+k[1],n=+k.slice(2);if(k[0]==='a')b+=item(practice[j],'Аудио','play('+j+')',k);if(k[0]==='b')b+=item(beauty[j][0],'Внешность','demo('+j+')',k);if(k[0]==='f')b+=item(meals[j][n],'Выбрать на '+mealname[j].toLowerCase(),`D.food[${j}]=${n};finish()`,k)}
+modal('Избранное','<div id="favs">'+(b||'Нажми на звёздочку рядом с блюдом, укладкой или аудио. Всё соберётся здесь.')+'</div>')}
+function timer(){modal('Одно дело',`<div id="left" class="huge"></div>${tools(...[10,15,25].map(n=>btn(n+' мин','S.end=Date.now()+'+n+'*60000;save();tick()')),btn('Сбросить','S.end=0;save();tick()'))}<p>Можно закрыть это окно. Когда вернёшься, здесь будет оставшееся время. Без фонового звонка.</p>`);tick()}
+function tick(){if($('left')){let n=Math.max(0,Math.ceil(((S.end||0)-Date.now())/1000));$('left').textContent=n?Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):S.end?'Готово':'00:00'}}
+setInterval(()=>{tick();if(now()!==last&&!box.open){if(date===last)date=now();last=now();render()}},1000)
+function progress(){let a=Array.from({length:i%7+1},(_,n)=>plus(date,n-i%7)),records=a.map(s=>S.days[s]).filter(Boolean),cnt=k=>records.filter(d=>d.ok[k]).length
+return '<h1>Прогресс</h1>'+panel('Неделя '+(Math.floor(i/7)+1),'<p>По выбранную дату включительно</p>'+['walk','move','audio','care','mission'].map((s,n)=>`<div class="line"><p>${['Прогулки','Движение','Практики','Вечерний уход','Задания дня'][n]}</p><b>${cnt(s)}</b></div>`).join('')+'<p>Приёмов пищи отмечено · '+mealname.reduce((r,x,n)=>r+cnt('f'+n),0)+'</p>'+a.map(s=>S.days[s]?.win?'<p>'+esc(s)+' · '+esc(S.days[s].win)+'</p>':'').join('')+note('week'+Math.floor(i/7),'Что оставить на следующую неделю',true))+panel('Дневник',note('win','Маленькая победа')+['Сон','Настроение','Энергия'].map((s,n)=>`<label>${s}<input value="${esc(D['mood'+n])}" onchange="D.mood${n}=this.value;save()"></label>`).join('')+'<details><summary>Вес · по желанию</summary><input inputmode="decimal" placeholder="кг" value="'+esc(D.weight)+'" onchange="D.weight=this.value;save();render()">'+Object.keys(S.days).sort().filter(s=>S.days[s].weight).map(s=>'<p>'+esc(s)+' · '+esc(S.days[s].weight)+' кг</p>').join('')+'</details>')+panel('Календарь',grid())}
+function meds(){modal('Таблетница','<p>Галочки сохраняются только на этом устройстве. Уведомления остаются в календаре телефона. Сверяйся с назначением и блистером. В дни перерыва открой нужный пункт и нажми «Пропустить».</p>'+tasks().filter(x=>ismed(x[0])).map(row).join('')+tools(btn('Загрузить мой файл',"$('file').click()"),btn('+ Приём','newMed()'))+S.med.map((m,j)=>`<details><summary>${esc(m.title)} · ${esc(m.time)}</summary>${field('tm'+j,'Время',m.time,'time')}${field('nm'+j,'Название',m.title)}${field('ds'+j,'Описание',m.desc)}${btn('Сохранить','changeMed('+j+')')}</details>`).join('')+supply())}
+function newMed(){modal('Новый приём',field('t','Время','','time')+field('h','Название')+field('d','По назначению')+go('Сохранить',"if(val('t')&&val('h')){S.med.push({time:val('t'),title:val('h'),desc:val('d')});render();meds()}"))}
+function changeMed(n){if(val('tm'+n)&&val('nm'+n)){S.med[n]={time:val('tm'+n),title:val('nm'+n),desc:val('ds'+n)};render();meds()}}
+function settings(){modal('Inna Journal','<p>День 1 — '+esc(S.start)+'. Даты и время по часам устройства.</p>'+tools(btn('90 дней','calendar()'),btn('Таблетница','meds()'),btn('Таймер','timer()'))+'<h3>Мои данные</h3><p>Записи хранятся в этом браузере без шифрования. При удалении данных сайта они исчезнут. Перед сменой устройства скачай личную копию. Не выкладывай её на GitHub.</p>'+tools(go('Скачать копию','backup()'),btn('Загрузить JSON',"$('file').click()"))+'<p>Видео и аудио требуют интернета. Планер сам не отправляет push-уведомления.</p>'+btn('Начать новые 90 дней','reset()'))}
+function reset(){if(confirm('Начать с сегодняшнего дня? Записи по датам сохранятся. Сначала скачай копию.')){S.start=now();home()}}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='Inna-private-'+now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value=''
+try{let x=JSON.parse(await f.text());if(!Array.isArray(x.med)||x.med.some(m=>typeof m.title!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time)))throw 1
+if(x.kind==='med'){if(!confirm('Загрузить расписание? Оно заменит текущий список лекарств. Сверь порядок и время.'))return;if(S.med.length&&JSON.stringify(S.med)!==JSON.stringify(x.med)){alert('Список уже есть. Измени приёмы вручную, чтобы не перепутать отметки.');return}S.med=x.med;render();meds()}
+else{if(!x.days||!x.notes||!Array.isArray(x.periods)||!Array.isArray(x.fav)||x.fav.some(k=>!/^([a][0-6]|b([0-9]|1[01])|f[0-4]([0-9]|1[01]))$/.test(k))||iso(dt(x.start))!==x.start)throw 1
+for(let d of Object.values(x.days)){if(!d.ok||!d.skip||!d.edit||!Array.isArray(d.extra)||!Number.isInteger(d.water)||!d.food||Object.values(d.food).some(n=>!Number.isInteger(n)||n<0||n>11))throw 1}
+if(confirm('Заменить данные этой копией?')){let prev=S;try{S=x;home()}catch{S=prev;home();throw 1}}}
+}catch{modal('Файл не подошёл','Выбери личную копию или файл расписания Inna Journal в формате JSON.')}}
+render()
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>say('Офлайн-режим недоступен'))
+
+function supply(){return S.med.length?'<details><summary>Запас и напоминание о покупке</summary>'+note('stock','Осталось дома',true)+field('buy','Показать заметку на главной с даты',S.buy||'','date')+btn('Сохранить дату',"S.buy=val('buy');render();meds()")+'</details>':''}
+function training(){
+ let nhs='https://www.nhs.uk/live-well/exercise/strength-and-flex-exercise-plan-how-to-videos/'
+ let plan=['Осанка · Posture','Руки и спина · Standing press-up','Подвижность · Chest stretch','Привычная прогулка','Ноги и ягодицы · Squat','Растяжка · Calf stretch','Свободный день']
+ let m=Math.min(2,Math.floor(i/30))
+ return '<details><summary>Мой план движения · 3 этапа</summary><p>'+['Первый месяц. Отметь комфортную привычную активность. Обсуди, с каких движений можно начать.','Второй месяц. Если получила разрешение, выбери один знакомый элемент и согласованный объём.','Третий месяц. Сохрани комфортный ритм. Расширяй программу только по согласованному плану.'][m]+'</p><p>Пример недели после допуска</p>'+plan.map((h,n)=>'<p>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][n]+' · '+h+'</p>').join('')+link('Демонстрации NHS по названиям',nhs)+'<p>'+link('Йога и пилатес · видеотека NHS','https://www.nhs.uk/live-well/exercise/pilates-and-yoga/')+'</p><p>При выборе видео пропускай положения, которые вызывают дискомфорт, и резкие смены поз.</p>'+note('dance','Мои заметки о походке, пластике и йоге',true)+'</details>'
+}
