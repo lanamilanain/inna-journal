@@ -1,0 +1,8 @@
+{
+ "name":"inna-journal-reminders",
+ "main":"reminders.mjs",
+ "compatibility_date":"2025-12-01",
+ "durable_objects":{"bindings":[{"name":"CLOCK","class_name":"JournalClock"}]},
+ "migrations":[{"tag":"v1","new_sqlite_classes":["JournalClock"]}],
+ "observability":{"enabled":false}
+}

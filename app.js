@@ -12,6 +12,7 @@ function home(){tab=0;move(num(now())-num(S.start));scrollTo(0,0)}
 function page(n){tab=n;box.close();render();scrollTo(0,0)}
 const icons=['M4 4L20 3L21 20L3 21L4 3M7 12Q9 13 11 17Q16 9 22 5','M12 2Q11 11 3 12Q11 13 12 22Q13 13 21 12Q13 11 12 2ZM19 2v5m-2.5-2.5h5','M2 14Q8 13 12 7C16 1 8 1 8 9S15 24 20 16Q22 11 17 9Q13 9 11 15L8 21','M4 14Q2 5 12 5C24 4 24 23 11 20C1 18 2 7 12 7C20 7 21 17 14 17C7 18 7 10 13 10Q16 11 14 13','M2 19Q7 18 9 11Q10 9 11 14Q13 18 21 4M14 6L21 4L22 11']
 function render(){
+ if(alertsReady)scheduleSync()
  i=Math.max(0,Math.min(89,num(date)-num(S.start)));date=plus(S.start,i)
  D=S.days[date]??={ok:{},skip:{},edit:{},food:{},extra:[],water:0}
  save()
@@ -23,7 +24,8 @@ function render(){
 function calendar(){modal('90 дней',grid()+btn('К сегодняшнему дню','home()'))}
 function grid(){return '<p>Номер дня · зелёным отмечены дни с галочками</p><div class="cal">'+Array.from({length:90},(_,n)=>btn(n+1,'move('+n+');page(0)',n===i?'sel':Object.values(S.days[plus(S.start,n)]?.ok||{}).some(Boolean)?'has':'')).join('')+'</div>'}
 const mealname=['Завтрак','Перекус','Обед','Полдник','Ужин'],aud=()=>[3,0,4,6,1,5,2][i%7],eat=n=>D.food[n]??i%7
-function tasks(){
+function tasks(){return plannedTasks(D,i)}
+function plannedTasks(D,i){
  let r=[['water','07:15','Вода','Налей стакан к завтраку'],['face','08:30','Уход за лицом','Умывание и привычный крем'],['hair','09:00','Волосы',beauty[(i%4)*2][0]],['make','09:15','Макияж',beauty[1+2*(i%4)][0]],['move','10:00','Движение','Выбрать занятие по самочувствию'],['work','11:00','Блог','Таймер для одного дела'],['pause','12:00','Вода и пауза','Смени позу, дай рукам опору'],['walk','14:00','Прогулка','В привычном спокойном темпе, если комфортно'],['mission','17:00','Задание дня',missions[i]],['care','21:15','Вечерний уход',care[i%7]],['audio','21:30','Практика',practice[aud()]],['off','22:30','Отложить телефон','Оставь его заряжаться подальше от кровати']]
  mealname.forEach((n,k)=>r.push(['f'+k,['08:00','10:30','13:00','16:00','19:00'][k],n,meals[k][eat(k)]]))
  S.med.forEach((m,n)=>r.push(['m'+n,m.time,m.title,m.desc]))
@@ -84,10 +86,10 @@ function tick(){if($('left')){let n=Math.max(0,Math.ceil(((S.end||0)-Date.now())
 setInterval(()=>{tick();if(now()!==last&&!box.open){if(date===last)date=now();last=now();render()}},1000)
 function progress(){let a=Array.from({length:i%7+1},(_,n)=>plus(date,n-i%7)),records=a.map(s=>S.days[s]).filter(Boolean),cnt=k=>records.filter(d=>d.ok[k]).length
 return '<h1>Прогресс</h1>'+panel('Неделя '+(Math.floor(i/7)+1),'<p>По выбранную дату включительно</p>'+['walk','move','audio','care','mission'].map((s,n)=>`<div class="line"><p>${['Прогулки','Движение','Практики','Вечерний уход','Задания дня'][n]}</p><b>${cnt(s)}</b></div>`).join('')+'<p>Приёмов пищи отмечено · '+mealname.reduce((r,x,n)=>r+cnt('f'+n),0)+'</p>'+a.map(s=>S.days[s]?.win?'<p>'+esc(s)+' · '+esc(S.days[s].win)+'</p>':'').join('')+note('week'+Math.floor(i/7),'Что оставить на следующую неделю',true))+panel('Дневник',note('win','Маленькая победа')+['Сон','Настроение','Энергия'].map((s,n)=>`<label>${s}<input value="${esc(D['mood'+n])}" onchange="D.mood${n}=this.value;save()"></label>`).join('')+'<details><summary>Вес · по желанию</summary><input inputmode="decimal" placeholder="кг" value="'+esc(D.weight)+'" onchange="D.weight=this.value;save();render()">'+Object.keys(S.days).sort().filter(s=>S.days[s].weight).map(s=>'<p>'+esc(s)+' · '+esc(S.days[s].weight)+' кг</p>').join('')+'</details>')+panel('Календарь',grid())}
-function meds(){modal('Таблетница','<p>Галочки сохраняются только на этом устройстве. Уведомления остаются в календаре телефона. Сверяйся с назначением и блистером. В дни перерыва открой нужный пункт и нажми «Пропустить».</p>'+tasks().filter(x=>ismed(x[0])).map(row).join('')+tools(btn('Загрузить мой файл',"$('file').click()"),btn('+ Приём','newMed()'))+S.med.map((m,j)=>`<details><summary>${esc(m.title)} · ${esc(m.time)}</summary>${field('tm'+j,'Время',m.time,'time')}${field('nm'+j,'Название',m.title)}${field('ds'+j,'Описание',m.desc)}${btn('Сохранить','changeMed('+j+')')}</details>`).join('')+supply())}
+function meds(){modal('Таблетница','<p>Галочки сохраняются только на этом устройстве. Уведомления настраиваются отдельно в меню «Напоминания». Сверяйся с назначением и блистером. В дни перерыва открой нужный пункт и нажми «Пропустить».</p>'+tasks().filter(x=>ismed(x[0])).map(row).join('')+tools(btn('Загрузить мой файл',"$('file').click()"),btn('+ Приём','newMed()'))+S.med.map((m,j)=>`<details><summary>${esc(m.title)} · ${esc(m.time)}</summary>${field('tm'+j,'Время',m.time,'time')}${field('nm'+j,'Название',m.title)}${field('ds'+j,'Описание',m.desc)}${btn('Сохранить','changeMed('+j+')')}</details>`).join('')+supply())}
 function newMed(){modal('Новый приём',field('t','Время','','time')+field('h','Название')+field('d','По назначению')+go('Сохранить',"if(val('t')&&val('h')){S.med.push({time:val('t'),title:val('h'),desc:val('d')});render();meds()}"))}
 function changeMed(n){if(val('tm'+n)&&val('nm'+n)){S.med[n]={time:val('tm'+n),title:val('nm'+n),desc:val('ds'+n)};render();meds()}}
-function settings(){modal('Inna Journal','<p>День 1 — '+esc(S.start)+'. Даты и время по часам устройства.</p>'+tools(btn('90 дней','calendar()'),btn('Таблетница','meds()'),btn('Таймер','timer()'))+'<h3>Мои данные</h3><p>Записи хранятся в этом браузере без шифрования. При удалении данных сайта они исчезнут. Перед сменой устройства скачай личную копию. Не выкладывай её на GitHub.</p>'+tools(go('Скачать копию','backup()'),btn('Загрузить JSON',"$('file').click()"))+'<p>Видео и аудио требуют интернета. Планер сам не отправляет push-уведомления.</p>'+btn('Начать новые 90 дней','reset()'))}
+function settings(){modal('Inna Journal','<p>День 1 — '+esc(S.start)+'. Даты и время по часам устройства.</p>'+tools(btn('90 дней','calendar()'),btn('Таблетница','meds()'),btn('Таймер','timer()')) +go('Напоминания','reminders()')+'<h3>Мои данные</h3><p>Записи хранятся в этом браузере без шифрования. При удалении данных сайта они исчезнут. Перед сменой устройства скачай личную копию. Не выкладывай её на GitHub.</p>'+tools(go('Скачать копию','backup()'),btn('Загрузить JSON',"$('file').click()"))+'<p>Видео и аудио требуют интернета.</p>'+btn('Начать новые 90 дней','reset()'))}
 function reset(){if(confirm('Начать с сегодняшнего дня? Записи по датам сохранятся. Сначала скачай копию.')){S.start=now();home()}}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='Inna-private-'+now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value=''
@@ -107,3 +109,119 @@ function training(){
  let m=Math.min(2,Math.floor(i/30))
  return '<details><summary>Мой план движения · 3 этапа</summary><p>'+['Первый месяц. Отметь комфортную привычную активность. Обсуди, с каких движений можно начать.','Второй месяц. Если получила разрешение, выбери один знакомый элемент и согласованный объём.','Третий месяц. Сохрани комфортный ритм. Расширяй программу только по согласованному плану.'][m]+'</p><p>Пример недели после допуска</p>'+plan.map((h,n)=>'<p>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][n]+' · '+h+'</p>').join('')+link('Демонстрации NHS по названиям',nhs)+'<p>'+link('Йога и пилатес · видеотека NHS','https://www.nhs.uk/live-well/exercise/pilates-and-yoga/')+'</p><p>При выборе видео пропускай положения, которые вызывают дискомфорт, и резкие смены поз.</p>'+note('dance','Мои заметки о походке, пластике и йоге',true)+'</details>'
 }
+
+const remindersKey='inna.alerts.v1', groups=['Вода','Еда','Таблетница','Дела']
+let pref=JSON.parse(localStorage.getItem(remindersKey)||'null')||{enabled:[true,true,false,false]}, syncTimer, pending=Promise.resolve()
+function storeAlerts(){localStorage.setItem(remindersKey,JSON.stringify(pref))}
+function slots(days=90){
+ const start=now(),out=new Map()
+ for(let n=0;n<90;n++){
+  const day=plus(S.start,n)
+  if(day<start||day>=plus(start,days))continue
+  const d=S.days[day]||{ok:{},skip:{},extra:[],food:{},edit:{}}
+  for(const [k,t,title] of plannedTasks(d,n)){
+   const group=ismed(k)?2:/^f[0-4]$/.test(k)?1:['water','pause'].includes(k)?0:3
+   if(!pref.enabled[group]||d.ok[k]||d.skip[k]||(d.low&&!core(k))||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))continue
+   const ms=Date.parse(day+'T'+t+':00')
+   if(!(ms>Date.now()))continue
+   const label=group===2||k.startsWith('x')?'Открыть план':group===0?'Вода':title
+   if(!out.has(ms))out.set(ms,new Set())
+   out.get(ms).add(label)
+  }
+ }
+ return [...out].map(([ms,names])=>[ms,[...names].join(' · ')]).sort((a,b)=>a[0]-b[0])
+}
+function reminders(){
+ const enabled=pref.on
+ modal('Напоминания','<p>Выбери, о чём напоминать. Время берётся из плана на день. На экране вместо названий лекарств и личных дел будет «Открыть план».</p>'+
+ groups.map((g,n)=>'<label style="display:flex;gap:12px;align-items:center;padding:8px 0"><input style="width:21px;height:21px;margin:0;accent-color:#d59442" type="checkbox" '+(pref.enabled[n]?'checked':'')+' onchange="pref.enabled['+n+']=this.checked;storeAlerts();previewAlerts();scheduleSync()">'+g+(n===2&&!S.med.length?' · пока пусто':'')+'</label>').join('')+
+ '<p id="nextAlert"></p><h3>Через календарь iPhone</h3><p>Сохрани файл и добавь события в отдельный календарь с уведомлениями. При изменении плана удали старый календарь и импортируй заново. Не дублируй те же события в push.</p>'+
+ tools(btn('На 7 дней','exportAlerts(7)'),btn('До конца плана','exportAlerts(90)'))+
+ '<h3>Push на экран блокировки</h3><p id="pushState" role="status">'+(enabled?'Подключено. '+(pref.error?'Не удалось обновить время. Проверь соединение.':''):'Выключены. На iPhone открой дневник с экрана «Домой» (iOS 16.4 или новее).')+'</p>'+
+ (enabled?tools(btn('Проверить','testAlert()'),btn('Обновить','scheduleSync()'),btn('Отключить','stopAlerts()')):
+ '<details><summary>Подключить отправку</summary><p>Один раз разверни сервер в своём аккаунте Cloudflare. Скопируй его адрес workers.dev сюда. Используй только свой сервер. Он получит адрес подписки, случайный идентификатор и время напоминаний без названий и записей.</p>'+link('Развернуть сервер','https://deploy.workers.cloudflare.com/?url=https://github.com/lanamilanain/inna-journal')+field('pushURL','Адрес сервера',pref.url||'','url')+go('Включить push','enableAlerts()')+'</details>')+
+ '<p>Уведомления могут задерживаться. Сохрани важные будильники на телефоне.</p>')
+ previewAlerts()
+}
+function previewAlerts(){
+ const a=slots()
+ $('nextAlert').textContent=a.length?'Ближайшее · '+new Date(a[0][0]).toLocaleString('ru',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+a[0][1]:'В выбранных разделах нет предстоящих дел.'
+}
+function exportAlerts(days){
+ const a=slots(days)
+ if(!a.length)return alert('Нет предстоящих событий на этот период.')
+ const stamp=t=>new Date(t).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z'
+ const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Inna Journal//Reminders//RU','X-WR-CALNAME:Inna Journal']
+ for(const [t,name] of a){
+  lines.push('BEGIN:VEVENT','UID:inna-'+t+'@lanamilanain.github.io','DTSTAMP:'+stamp(Date.now()),'DTSTART:'+stamp(t),'DURATION:PT5M','TRANSP:TRANSPARENT','SUMMARY:'+name,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Inna Journal','TRIGGER:PT0S','END:VALARM','END:VEVENT')
+ }
+ lines.push('END:VCALENDAR')
+ const data=lines.map(line=>Array.from(line).reduce((s,c,n)=>s+(n&&n%32===0?'\r\n ':'')+c,'')).join('\r\n')+'\r\n'
+ const aLink=document.createElement('a')
+ aLink.href=URL.createObjectURL(new Blob([data],{type:'text/calendar;charset=utf-8'}))
+ aLink.download='Inna-Journal-'+days+'.ics';document.body.append(aLink);aLink.click();aLink.remove();setTimeout(()=>URL.revokeObjectURL(aLink.href),60000)
+}
+function statusPush(msg){if($('pushState'))$('pushState').textContent=msg;else say(msg)}
+async function pushAPI(op,fields={}){
+ const r=await fetch(pref.url,{method:'POST',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:pref.id,...fields}),signal:AbortSignal.timeout(12000)})
+ if(!r.ok)throw Error()
+ const data=await r.json()
+ if(!data.ok&&!(op==='key'&&data.key))throw Error()
+ return data
+}
+async function enableAlerts(){
+ if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/.test(val('pushURL')))return statusPush('Вставь адрес своего сервера с https://')
+ if(!slots().length)return statusPush('Выбери разделы с предстоящими делами.')
+ if(!('PushManager'in window&&'Notification'in window&&'serviceWorker'in navigator))return statusPush('Открой приложение с экрана «Домой» на поддерживаемом устройстве.')
+ try{
+  const url=val('pushURL')
+  if(await Notification.requestPermission()!=='granted')return statusPush('Разреши уведомления в настройках телефона.')
+  pref.url=url;pref.id=pref.id||crypto.randomUUID();storeAlerts()
+  statusPush('Подключаю…')
+  const reg=await navigator.serviceWorker.ready
+  const {key}=await pushAPI('key')
+  const bytes=Uint8Array.from(atob(key.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+  let sub=await reg.pushManager.getSubscription()
+  if(sub&&String(new Uint8Array(sub.options.applicationServerKey))!==String(bytes)){await sub.unsubscribe();sub=null}
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+  await syncAlerts(sub)
+  pref.on=true;pref.error=false;storeAlerts();reminders()
+ }catch{statusPush('Не удалось подключить push. Проверь адрес, интернет и разрешения.')}
+}
+async function syncAlerts(sub){
+ const a=slots()
+ if(!sub)sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+ if(!sub)throw Error()
+ const cache=await caches.open('inna-times')
+ await cache.put('./reminder-labels',new Response(JSON.stringify(a)))
+ await pushAPI('set',{times:a.map(x=>x[0]),endpoint:sub.endpoint})
+}
+function scheduleSync(){
+ if(!pref.on)return
+ clearTimeout(syncTimer)
+ syncTimer=setTimeout(()=>{pending=pending.then(async()=>{
+  if(!pref.on)return
+  try{await syncAlerts();pref.error=false;if($('pushState'))statusPush('Расписание обновлено')}
+  catch{pref.error=true;statusPush('Уведомления не обновлены. Проверь подключение.')}
+  storeAlerts()
+ })},600)
+}
+async function testAlert(){
+ try{await pushAPI('test');statusPush('Пробное уведомление отправлено. Проверь экран телефона.')}
+ catch{statusPush('Отправка не удалась. Проверь сервер и подписку.')}
+}
+async function stopAlerts(){
+ clearTimeout(syncTimer);await pending
+ try{
+  const sub=await (await navigator.serviceWorker.ready).pushManager.getSubscription()
+  if(sub&&!await sub.unsubscribe())throw Error()
+  const deleted=await pushAPI('stop').then(()=>true,()=>false)
+  await caches.delete('inna-times')
+  pref.on=false;delete pref.id;storeAlerts();reminders()
+  if(!deleted)statusPush('Подписка отключена. Сервер не подтвердил удаление расписания.')
+ }catch{statusPush('Не удалось отключить подписку. Проверь разрешения телефона.')}
+}
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data==='journal-today')home()})
+window.addEventListener('online',scheduleSync)
+scheduleSync()
+var alertsReady=true
