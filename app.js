@@ -2,7 +2,7 @@ const $=s=>document.getElementById(s),esc=s=>String(s??'').replaceAll('&','&amp;
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'),now=()=>iso(new Date()),dt=s=>new Date(s+'T12:00:00'),num=s=>Date.parse(s)/86400000,plus=(s,n)=>{let d=dt(s);d.setDate(d.getDate()+n);return iso(d)},clock=()=>new Date().toTimeString().slice(0,5)
 let S={start:now(),days:{},fav:[],med:[],notes:{},periods:[],low:false},date=now(),tab=0,D,i,last=now(),to
 try{S=JSON.parse(localStorage.getItem(key))||S}catch{}
-function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch{$('alert').textContent='Хранилище недоступно. Скачай копию в меню перед закрытием.'}}
+function save(){try{localStorage.setItem(key,JSON.stringify(S));return true}catch{$('alert').textContent='Хранилище недоступно. Скачай копию в меню перед закрытием.'}}
 function say(t){clearTimeout(to);$('toast').textContent=t;to=setTimeout(()=>$('toast').textContent='',2500)}
 function modal(h,b){box.innerHTML='<button class="x" aria-label="Закрыть" onclick="box.close()">×</button><h2>'+h+'</h2>'+b;if(!box.open)box.showModal();box.scrollTop=0}
 const btn=(s,a,c='pill')=>`<button class="${c}" onclick="${a}">${s}</button>`,go=(s,a)=>btn(s,a,'go'),link=(s,url)=>`<a rel="noopener noreferrer" target="_blank" href="${url}">${s} ↗</a>`,panel=(s,b)=>`<section class="panel"><h2>${s}</h2>${b}</section>`,tools=(...b)=>'<div class="tools">'+b.join('')+'</div>',field=(id,label,v='',type='text')=>`<label>${label}<input type="${type}" id="${id}" value="${esc(v)}"></label>`,val=id=>$(id).value.trim()
@@ -11,12 +11,61 @@ function move(n){date=plus(S.start,Math.max(0,Math.min(89,n)));box.close();rende
 function home(){tab=0;move(num(now())-num(S.start));scrollTo(0,0)}
 function page(n){tab=n;box.close();render();scrollTo(0,0)}
 const icons=['M4 4L20 3L21 20L3 21L4 3M7 12Q9 13 11 17Q16 9 22 5','M12 2Q11 11 3 12Q11 13 12 22Q13 13 21 12Q13 11 12 2ZM19 2v5m-2.5-2.5h5','M2 14Q8 13 12 7C16 1 8 1 8 9S15 24 20 16Q22 11 17 9Q13 9 11 15L8 21','M4 14Q2 5 12 5C24 4 24 23 11 20C1 18 2 7 12 7C20 7 21 17 14 17C7 18 7 10 13 10Q16 11 14 13','M2 19Q7 18 9 11Q10 9 11 14Q13 18 21 4M14 6L21 4L22 11']
+const stages=['Идеи','Черновики','В плане','Выложено'],formats=['Пост','Карусель','Reels','Сторис','Threads']
+let section=0
+icons.push('M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4')
+function blog(){
+ return `<style>nav button{width:16.66%;font-size:clamp(9px,2.65vw,13px)}.posts{display:flex;justify-content:space-between;margin:20px 0}.posts button{font-size:14px;padding:8px 0;border-bottom:2px solid transparent}.posts .chosen{color:var(--a);border-color:currentColor}.entry{display:block;width:100%;text-align:left;overflow-wrap:anywhere}.entry b{display:block;margin:8px 0;font-size:19px}.entry span{white-space:pre-line}#copyText{height:30vh;resize:vertical}#blogForm select{color:inherit;background:var(--w)}</style>
+ <div class="line"><h1>Мой блог</h1>${go('+ Запись','postEdit()')}</div>
+ <div class="posts">${stages.map((s,k)=>btn(s,'section='+k+';page(5)',section===k?'chosen':'')).join('')}</div>
+ <input id="queryPosts" type="search" placeholder="Искать во всех записях" oninput="postList()"><div id="entries"></div>`
+}
+function postList(){
+ let q=val('queryPosts').toLowerCase()
+ let list=(S.blog||[]).map((p,k)=>({...p,k})).filter(p=>q?[p.title,p.text,p.notes,p.format].join(' ').toLowerCase().includes(q):p.stage===section)
+ list.sort((a,b)=>!q&&section===2?(a.day||'z').localeCompare(b.day||'z'):b.updated-a.updated)
+ $('entries').innerHTML=list.map(p=>`<button class="panel entry" onclick="postEdit(${p.k})"><small>${esc(p.format)} · ${stages[p.stage]}${p.day?' · '+dt(p.day).toLocaleDateString('ru',{day:'numeric',month:'long',year:'numeric'}):''}</small><b>${esc(p.title||p.text.split('\n')[0].slice(0,75)||'Без названия')}</b><span>${esc((p.title?p.text:p.text.split('\n').slice(1).join('\n')||p.notes).slice(0,120))}</span></button>`).join('')||'<p>'+(q?'Ничего не нашлось':[ 'Запиши мысль, пока не забыла. Заголовок можно придумать потом.','Сюда можно вставить готовый текст или дописать идею.','Здесь будут посты по датам. Публикуешь их сама.','Здесь будут записи, которые ты отметишь как выложенные.'][section])+'</p>'
+}
+function postEdit(k){
+ let p=S.blog?.[k]||{stage:section,format:'Пост',day:section>=2?now():''}
+ const pick=(id,label,items,n)=>`<label>${label}<select id="${id}">${items.map((s,j)=>'<option '+(j===n?'selected':'')+'>'+s+'</option>').join('')}</select></label>`
+ modal('Запись',`<div id="blogForm">${field('postTitle','Заголовок · по желанию',p.title)}
+ <label>Идея или текст публикации<textarea id="copyText">${esc(p.text)}</textarea></label>
+ ${btn('Скопировать текст','copyPost()')} <small id="saved"></small>
+ ${pick('kindPost','Формат',formats,formats.indexOf(p.format))}${pick('statePost','Раздел',stages,p.stage)}
+ ${field('postDay','Дата публикации',p.day,'date')}
+ <label>Заметки, кадры, ссылки<textarea id="extraPost">${esc(p.notes)}</textarea></label>
+ ${tools(go('Готово','box.close()'),btn('Удалить','', 'pill removePost'))}</div>`)
+ const state=$('statePost'),day=$('postDay')
+ $('blogForm').oninput=e=>{
+  if(e.target===day&&day.value&&state.selectedIndex<2)state.selectedIndex=2
+  if(e.target===state&&state.selectedIndex>=2&&!day.value)day.value=now()
+  let entry={title:val('postTitle'),text:$('copyText').value,notes:$('extraPost').value,stage:state.selectedIndex,day:day.value,format:$('kindPost').value,updated:Date.now()}
+  if(k==null&&!entry.title&&!entry.text.trim()&&!entry.notes.trim())return
+  S.blog??=[]
+  k??=S.blog.length
+  S.blog[k]=entry
+  section=entry.stage
+  $('saved').textContent=save()?'Сохранено':'Не сохранено!'
+ }
+ box.querySelector('.removePost').onclick=()=>{
+  if(k!=null){if(!confirm('Удалить запись из блога?'))return;S.blog.splice(k,1);save()}
+  box.close()
+ }
+ box.addEventListener('close',()=>{if(tab===5)render()},{once:true})
+}
+async function copyPost(){
+ try{await navigator.clipboard.writeText($('copyText').value);$('saved').textContent='Скопировано'}
+ catch{$('copyText').select();$('saved').textContent='Выбери «Скопировать»'}
+}
+
 function render(){
  if(alertsReady)scheduleSync()
  i=Math.max(0,Math.min(89,num(date)-num(S.start)));date=plus(S.start,i)
  D=S.days[date]??={ok:{},skip:{},edit:{},food:{},extra:[],water:0}
  save()
- $('nav').innerHTML=['Сегодня','Внешность','Тело','Состояние','Прогресс'].map((n,k)=>btn(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="${icons[k]}"/></svg>${n}`,k?'page('+k+')':'home()',k===tab?'active':'')).join('')
+ $('nav').innerHTML=['Сегодня','Внешность','Тело','Состояние','Прогресс','Блог'].map((n,k)=>btn(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.7"><path d="${icons[k]}"/></svg>${n}`,k?'page('+k+')':'home()',k===tab?'active':'')).join('')
+ if(tab===5){$('main').innerHTML=blog();postList();return}
  let d=dt(date),w=(d.getDay()+6)%7
  $('main').innerHTML=`<div class="date"><button class="arr" aria-label="Назад" onclick="move(i-1)" ${!i?'disabled':''}>‹</button><button onclick="calendar()"><h1>${d.toLocaleDateString('ru',{day:'numeric',month:'long'})}</h1><small>${date===now()?'Сегодня ·  ':''}День ${i+1} из 90</small></button>${date!==now()?btn('Сегодня','home()','text'):''}<button class="arr" aria-label="Вперёд" onclick="move(i+1)" ${i===89?'disabled':''}>›</button></div><div class="week">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((n,k)=>`<button class="${k===w?'sel':''}" ${i+k-w<0||i+k-w>89?'disabled':''} onclick="move(${i+k-w})"><small>${n}</small><span>${dt(plus(date,k-w)).getDate()}</span></button>`).join('')}</div>`+[today,look,body,mind,progress][tab]()
  tick()
@@ -142,7 +191,7 @@ try{let x=JSON.parse(await f.text());if(!Array.isArray(x.med)||x.med.some(m=>typ
 if(x.kind==='med'){if(!confirm('Добавить расписание на это устройство?\n'+x.med.map(m=>m.time+' · '+m.title).join('\n')))return;if(S.med.length&&JSON.stringify(S.med)!==JSON.stringify(x.med)){alert('Список уже есть. Измени приёмы вручную, чтобы не перепутать отметки.');return}S.med=x.med;home();say('Расписание загружено')}
 else{if(!x.days||!x.notes||!Array.isArray(x.periods)||!Array.isArray(x.fav)||x.fav.some(k=>!/^([a][0-6]|b([0-9]|1[01])|f[0-4]([0-9]|1[01]))$/.test(k))||iso(dt(x.start))!==x.start)throw 1
 for(let d of Object.values(x.days)){if(!d.ok||!d.skip||!d.edit||!Array.isArray(d.extra)||!Number.isInteger(d.water)||!d.food||Object.values(d.food).some(n=>!Number.isInteger(n)||n<0||n>11))throw 1}
-if(confirm('Заменить данные этой копией?')){let prev=S;try{S=x;home()}catch{S=prev;home();throw 1}}}
+if(confirm('Заменить данные этой копией?')){if(!x.blog&&S.blog)x.blog=S.blog;let prev=S;try{S=x;home()}catch{S=prev;home();throw 1}}}
 }catch{modal('Файл не подошёл','Выбери личную копию или файл расписания Inna Journal в формате JSON.')}}
 render()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>say('Офлайн-режим недоступен'))
@@ -270,3 +319,4 @@ if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message
 window.addEventListener('online',scheduleSync)
 scheduleSync()
 var alertsReady=true
+
