@@ -1,0 +1,94 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2a1710"><title>Inna Blog</title><link rel="manifest" href="blog.webmanifest"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:640px;background:#20130f;color:#fff1dc;font:16px system-ui;padding:calc(20px + env(safe-area-inset-top)) 17px 100px}button,input,textarea,select{font:inherit;color:inherit;background:#39251d;border:none;border-radius:12px;padding:11px;min-width:0}button{cursor:pointer}header,h2,.flex,article{display:flex;align-items:center;gap:8px;justify-content:space-between}header{margin:10px 0 22px}i{font:italic 34px Georgia;color:#ffb161}small,summary{font-size:13px;color:#deb998}section{background:radial-gradient(ellipse at 105% 10%,#a64627,transparent 70%),#4c281b;border:1px solid #7d4129;padding:18px;border-radius:21px}section button{background:#27140f70}h1{font:30px Georgia;margin:5px 0 14px}progress{width:100%;height:7px;accent-color:#ffbd71}nav{display:flex;gap:5px;margin:15px 0}nav button{flex:1;font-size:14px;padding:11px 2px}.on,.add{background:#ffb36d;color:#29160d}h2{font:24px Georgia;margin:24px 0 11px}article{background:#322019;border:1px solid #543326;margin:7px 0;border-radius:16px;padding:9px}article button{text-align:left;flex:1;background:none;overflow-wrap:anywhere;padding:6px;line-height:1.4}article small{display:block;margin-bottom:4px;color:#ffb16c}input[type=checkbox]{width:26px;height:26px;accent-color:#f4aa64;flex:none;margin:9px}article:has(:checked) button{opacity:.56;text-decoration:line-through}dialog{width:min(94%,510px);border:1px solid #86563b;background:#241610;color:inherit;border-radius:20px}dialog::backdrop{background:#090504bc}form{display:grid;gap:12px}label{display:grid;gap:5px;font-size:14px}form input,select,textarea{width:100%;font-size:16px}details{margin-top:28px;line-height:1.6}details button{margin:4px}#days button{font-size:13px}#days{margin:14px 0}#days button:first-child{flex:1}#days input{width:145px}p{color:#d7b498}#notice{color:#ffb579}
+</style>
+<header><i>Inna Blog</i><button class="add" onclick="edit()">＋ Добавить</button></header>
+<section id="hero"></section>
+<div class="flex" id="days"><button onclick="pick(today())">Сегодня</button><button aria-label="Вчера" onclick="pick(shift(day,-1))">‹</button><input type="date" aria-label="Дата" id="date"><button aria-label="Завтра" onclick="pick(shift(day,1))">›</button></div>
+<nav id="tabs"></nav><div id="notice"></div><main></main>
+<details><summary>План на телефоне · резервная копия</summary><p>Записи и отметки хранятся в этом браузере. Для переноса сохрани копию и открой её на другом устройстве.</p><button onclick="backup()">Скачать копию</button><button onclick="file.click()">Загрузить</button><input type="file" hidden id="file" accept=".json"></details>
+<dialog><form><div class="flex"><i style="font-size:24px">Публикация</i><button type="button" onclick="dlg.close()">Закрыть</button></div>
+<label>Тема<input name="title" required pattern=".*\\S.*"></label>
+<label>Площадка<select name="platform"><option>Instagram</option><option>Сторис</option><option>Threads</option></select></label>
+<label>Формат<input name="kind" placeholder="Текст, фото, Reels…"></label>
+<label>Дата<input type="date" required name="day"></label><label>Время по Москве · по желанию<input type="time" name="time"></label>
+<label>Текст поста или заметки<textarea name="notes" rows="5"></textarea></label>
+<button type="button" onclick="copyPost(this)">Скопировать текст</button><div class="flex"><button type="button" id="remove">Удалить</button><button class="add">Сохранить</button></div></form></dialog>
+<script>
+const $=s=>document.querySelector(s),dlg=$('dialog'),form=$('form'),file=$('#file'),key='inna.blog.plan.v1',platforms=['Instagram','Сторис','Threads']
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date()),shift=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10)
+const label=d=>new Date(d+'T12:00Z').toLocaleDateString('ru',{day:'numeric',month:'long',weekday:'short',timeZone:'UTC'})
+const escapeText=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;')
+let day=today(),mode=0,items=[],active,last=day
+const schedule=`|| |2030 Переговоры со Вселенной
+Карусель|Что я собиралась успеть до Нового года|Опрос о планах и репост|0930 Что окончательно достало за год|2030 Цены в пересчёте на старые
+Reels · голос|Я пересмотрела американских фильмов|Новогодние уголки дома|1230 +Моя Америка в Подмосковье|2030 +Три дома из кино
+Reels · музыка|Новогодняя реклама детства|Угадай рекламу по кадру|1230 *Рождественские мультфильмы|2100 +Обсуждаем нового Гарри Поттера
+Фото|Показать маленькой себе сегодняшний дом|Экскурсия по дому|1100 Иерархия конфет|2100 +Ищу зимний детектив
+Reels · голос|Верните Новый год из 2005-го|Костюмы на утренниках|1200 +Новый год из 2005-го|2100 Кем вы были на ёлке?
+Карусель|Мне тоже нужен праздник|Обзор блокнота|1230 >Маленькая Америка|2030 Праздник для взрослых
+Карусель|Что смотреть, если «Один дома» знаешь наизусть|Голосуем за кино|1230 *Праздничные серии сериалов|2030 Вы уже всё успели?
+Reels · музыка|Остановите декабрь|Что за кадром|1100 +Люблю 30 декабря|2030 Всё в холодильнике на Новый год
+Фото|А ведь хороший был год|Сборы и поздравление|1000 Отдельное поздравление для женщин|1800 +С наступающим!
+Reels · музыка|Единственный день в году|Ленивое утро и кино|1230 Первое января несколько раз в месяц|2100 +Кинообмен
+Карусель|Признаки богатства в детстве|Опрос о богатстве|1200 Как мы определяли богатство|2100 *Зимние мультики
+Reels · музыка|Теперь мама мне это не запретит|Любимые покупки|1200 +Игрушки детства|2100 На вечер в подростковый возраст
+Карусель|Я тут присмотрела недвижимость|Выбираем дом из кино|1230 +Как «Друзья» находили время?|2030 Взрослая дружба
+Reels · голос|Маленькая Америка в Подмосковье|Прогулка по городу|1230 +Во сколько обошёлся Pinterest|2030 Бесполезные покупки для дома
+Карусель|Что я могу себе позволить|Книги и домашние дела|1200 +Книга с семейной тайной|2030 Сколько страниц осталось?
+Фото|Что запомнят наши дети|Семейные моменты|1230 +Детские воспоминания|2100 Вещи из родительского дома
+Карусель|Мне срочно нужно в 2007 год|Песни и фото нулевых|1230 *В пятницу после уроков|2100 Плейлист юности
+Reels · голос|Во всём виноват Pinterest|Сохранёнки и реальность|1200 Своя квартира и уборка|2100 +Выбираем кино по пальто
+Карусель|Взрослая жизнь оказалась дороже|Бытовые открытия|1200 Стоимость взрослой жизни|2100 *Сериалы нашего детства
+Карусель|12 приключений на 2027 год|Выбираем первое приключение|1230 *12 маленьких приключений|2030 Свидание с собой`
+schedule.split('\n').forEach((line,j)=>{
+ let [kind,title,stories,...threads]=line.split('|'),day=shift('2026-12-22',j)
+ if(title)items.push({platform:'Instagram',day,title,kind,time:''})
+ if(stories.trim())items.push({platform:'Сторис',day,title:stories,kind:'История',time:''})
+ for(let t of threads){let k={'+':'Фото','*':'Карусель','>':'Видео'}[t[5]]
+ items.push({platform:'Threads',day,time:t.slice(0,2)+':'+t.slice(2,4),title:t.slice(k?6:5),kind:k||'Текст'})}
+})
+const valid=a=>Array.isArray(a)&&a.every(p=>p&&platforms.includes(p.platform)&&typeof p.title==='string'&&/^\d{4}-\d\d-\d\d$/.test(p.day)&&shift(p.day,0)===p.day&&['kind','notes','time'].every(k=>!p[k]||typeof p[k]==='string'))
+try{let r=localStorage.getItem(key);if(r&&valid(JSON.parse(r)))items=JSON.parse(r)}catch{$('#notice').textContent='Проверь доступ к хранилищу'}
+function save(){try{localStorage.setItem(key,JSON.stringify(items))}catch{$('#notice').textContent='Изменения не сохранены. Скачай копию.'}render()}
+function pick(d){if(d){day=d;mode=0;render()}}
+$('#date').onchange=e=>pick(e.target.value)
+function filter(n){mode=n;render()}
+function count(a){return a.filter(x=>x.done).length}
+function render(){
+$('#date').value=day
+let list=items.filter(x=>mode===2||x.day===day).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time))
+let n=count(list)
+$('#hero').innerHTML='<small>'+(mode===2?'ВСЕ ДАТЫ':day===today()?'СЕГОДНЯ · МСК':'ПЛАН ДНЯ · МСК')+'</small><h1>'+(mode===2?'Все публикации':label(day))+'</h1>'+(list.length&&n===list.length?'Всё опубликовано':'Опубликовано '+n+' из '+list.length)+'<progress max="'+(list.length||1)+'" value="'+n+'"></progress>'
+$('#tabs').innerHTML=['На день','Осталось','Весь план'].map((s,j)=>'<button class="'+(mode===j?'on':'')+'" onclick="filter('+j+')">'+s+'</button>').join('')
+let out=''
+for(let d of new Set(list.map(p=>p.day))){
+ if(mode===2)out+='<h2><button onclick="pick(\''+d+'\')">'+label(d)+' ›</button></h2>'
+ for(let plat of platforms){
+ let a=list.filter(p=>p.day===d&&p.platform===plat)
+ if(!a.length||mode===1&&count(a)===a.length)continue
+ if(mode!==2)out+='<h2>'+plat+'<small>'+count(a)+' / '+a.length+'</small></h2>'
+ for(let p of a){
+ if(mode===1&&p.done)continue
+ let k=items.indexOf(p)
+ out+='<article><input type="checkbox" aria-label="Опубликовано" '+(p.done?'checked':'')+' onchange="items['+k+'].done=this.checked;save()"><button onclick="edit('+k+')"><small>'+escapeText([mode===2?plat:'',p.time,p.kind].filter(Boolean).join(' · '))+'</small>'+escapeText(p.title)+'</button></article>'
+ }
+ }}
+$('main').innerHTML=out||'<p>'+(list.length?'Всё опубликовано. Можно выдохнуть!':'Пока свободно. Добавь публикацию или выбери другую дату.')+'</p>'
+}
+function edit(k){
+active=k
+let p=items[k]||{day,platform:platforms[0]}
+for(let name of ['day','title','time','kind','platform','notes'])form.elements[name].value=p[name]||''
+$('#remove').hidden=k==null
+
+dlg.showModal()
+}
+form.onsubmit=e=>{e.preventDefault();let p=Object.fromEntries(new FormData(form));p.done=!!items[active]?.done;items[active??items.length]=p;dlg.close();day=p.day;mode=0;save()}
+$('#remove').onclick=()=>{if(confirm('Удалить эту публикацию из плана?')){items.splice(active,1);dlg.close();save()}}
+async function copyPost(b){let t=form.elements.notes;try{await navigator.clipboard.writeText(t.value);b.textContent='Скопировано';setTimeout(()=>b.textContent='Скопировать текст',1500)}catch{t.select()}}
+function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(items)],{type:'application/json'}));a.download='Inna-Blog-'+today()+'.json';a.click()}
+file.onchange=async()=>{try{let a=JSON.parse(await file.files[0].text());if(!valid(a))throw Error();if(confirm('Заменить текущий план данными из файла?')){items=a;save()}}catch{alert('Не удалось прочитать план')}file.value=''}
+function refresh(){if(today()!==last){if(day===last)day=today();last=today();render()}}
+window.addEventListener('focus',refresh);setInterval(refresh,30000);render()
+</script></html>
